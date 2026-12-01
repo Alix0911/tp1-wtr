@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <title>Suivi de commande</title>
+</head>
+<body>
+  <h1>Suivi de commande</h1>
+  <p id="order"></p>
+  <p>Statut : <strong id="status">…</strong></p>
+  <p id="connection">Connexion…</p>
+  <a href="/">Retour</a>
+
+  <script>
+    const orderText = document.getElementById("order");
+    const statusText = document.getElementById("status");
+    const connectionText = document.getElementById("connection");
+
+    const labels = {
+      preparing: "En préparation",
+      shipped: "Expédiée",
+      delivered: "Livrée",
+      cancelled: "Annulée",
+    };
+
+    const id = new URLSearchParams(location.search).get("id");
+
+    function render(e) {
+      const order = JSON.parse(e.data);
+      orderText.textContent = `Commande n°${order.id}, quantité : ${order.quantity}`;
+      statusText.textContent = labels[order.status];
+    }
+
+    const source = new EventSource(`/orders/${id}/stream`);
+
+    source.addEventListener("order-state", render); 
+    source.addEventListener("order-updated", render);
+    source.addEventListener("order-cancelled", render);
+
+    source.onopen = () => (connectionText.textContent = "Connecté");
+    source.onerror = () => {
+      connectionText.textContent = source.readyState === EventSource.CLOSED
+        ? "Commande introuvable"
+        : "Coupure, reconnexion automatique…";
+    };
+
+    // page quittée donc on ferme le flux 
+    window.addEventListener("pagehide", () => source.close());
+
+    window.addEventListener("pageshow", (e) => {
+      if (e.persisted) location.reload();
+    });
+  </script>
+</body>
+</html>
