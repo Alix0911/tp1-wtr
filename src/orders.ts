@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, getUsers, getProducts, getOrders } from "./db.js";
 import type { Order, Status } from "./types.js";
+import { broadcastOrder, broadcastStock } from "./sse.js";
 
 export const ordersRouter = Router();
 
@@ -21,14 +22,18 @@ function isStatus(value: unknown): value is Status {
 
 async function changeStatus(order: Order, status: Status) {
   order.status = status;
+  broadcastOrder(status === "cancelled" ? "order-cancelled" : "order-updated", order);
   if (status === "cancelled") {
     const products = await getProducts();
     const product = products.find(p => p.id === order.productId);
-    if (product) product.stock += order.quantity; 
+    if (product) {
+      product.stock += order.quantity;
+      broadcastStock(product);
+    }
     await db.push("/products", products);
   }
   await db.push("/orders", await getOrders());
-    if (status === "shipped") scheduleDelivery(order.id);
+  if (status === "shipped") scheduleDelivery(order.id);
 }
 
 // livre la commande 20 s après son expédition
@@ -79,7 +84,10 @@ ordersRouter.post("/", async (req, res) => {
     status: "preparing",
     createdAt: new Date().toISOString(),
   };
-  orders.push(order);
+  
+    orders.push(order);
+    broadcastOrder("order-created", order);
+    broadcastStock(product);
 
   await db.push("/products", products);
   await db.push("/orders", orders);
