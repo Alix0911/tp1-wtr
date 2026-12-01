@@ -31,12 +31,17 @@ export function subscribe(res: Response, orderId: Order["id"] | null) {
     Connection: "keep-alive",
   });
   res.flushHeaders();
+  res.write("retry: 5000\n\n"); // délai avant reconnexion
 
   const client: Client = { res, orderId };
   clients.add(client);
   console.log("abonné connecté, total :", clients.size);
 
+    // évite que le proxy coupe la connexion après 30 s 
+  const ping = setInterval(() => res.write(": ping\n\n"), 15_000);
+
   res.on("close", () => {
+    clearInterval(ping);
     clients.delete(client);
     console.log("abonné parti, total :", clients.size);
   });
