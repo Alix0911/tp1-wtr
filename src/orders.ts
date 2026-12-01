@@ -28,6 +28,21 @@ async function changeStatus(order: Order, status: Status) {
     await db.push("/products", products);
   }
   await db.push("/orders", await getOrders());
+    if (status === "shipped") scheduleDelivery(order.id);
+}
+
+// livre la commande 20 s après son expédition
+function scheduleDelivery(id: Order["id"]) {
+  setTimeout(async () => {
+    const order = (await getOrders()).find(o => o.id === id);
+    if (order?.status === "shipped") await changeStatus(order, "delivered");
+  }, 20_000);
+}
+
+export async function resumeDeliveries() {
+  for (const order of await getOrders()) {
+    if (order.status === "shipped") scheduleDelivery(order.id);
+  }
 }
 
 ordersRouter.get("/", async (_req, res) => {
