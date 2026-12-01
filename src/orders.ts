@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db, getUsers, getProducts, getOrders } from "./db.js";
 import type { Order, Status } from "./types.js";
-import { broadcastOrder, broadcastStock } from "./sse.js";
+import { broadcastOrder, broadcastStock, send, subscribe } from "./sse.js";
 
 export const ordersRouter = Router();
 
@@ -60,6 +60,13 @@ ordersRouter.get("/:id", async (req, res) => {
   res.status(200).json(order);
 });
 
+ordersRouter.get("/:id/stream", async (req, res) => {
+  const order = (await getOrders()).find(o => o.id === Number(req.params.id));
+  if (!order) return res.status(404).json({ error: "Commande introuvable" });
+  subscribe(res, order.id);
+  send(res, "order-state", order);
+});
+
 ordersRouter.post("/", async (req, res) => {
   const { userId, productId, quantity }: Record<string, unknown> = req.body ?? {};
   if (!isPositiveInt(userId) || !isPositiveInt(productId) || !isPositiveInt(quantity))
@@ -84,7 +91,7 @@ ordersRouter.post("/", async (req, res) => {
     status: "preparing",
     createdAt: new Date().toISOString(),
   };
-  
+
     orders.push(order);
     broadcastOrder("order-created", order);
     broadcastStock(product);
